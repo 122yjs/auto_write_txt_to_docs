@@ -46,28 +46,9 @@ internal sealed class SyncDashboard
         public string Warning;
     }
 
-    [STAThread]
-    private static int Main(string[] args)
-    {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        // An isolated task and data folder can be supplied for local verification.
-        string taskName = args.Length > 0 ? args[0] : "KLEFDocsSync";
-        string dataDirectory = args.Length > 1 ? args[1] : System.IO.Path.Combine(local, "KLEF-Docs-Sync");
-        string summaryPath = args.Length > 2 ? args[2] : System.IO.Path.Combine(local, "KLEF-Helper", "summaries.json");
-        try
-        {
-            var dashboard = new SyncDashboard(taskName, dataDirectory, summaryPath);
-            return new Application().Run(dashboard.window);
-        }
-        catch (Exception error)
-        {
-            MessageBox.Show("동기화 화면을 열지 못했습니다.\n" + error.Message, "KLEF Docs Sync",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            return 1;
-        }
-    }
+    internal Window Window { get { return window; } }
 
-    private SyncDashboard(string taskName, string dataDirectory, string summaryPath)
+    internal SyncDashboard(string taskName, string dataDirectory, string summaryPath)
     {
         this.taskName = taskName;
         this.summaryPath = summaryPath;
@@ -83,9 +64,18 @@ internal sealed class SyncDashboard
         Find<Button>("OpenDocs").Click += delegate { OpenDocument(); };
         Find<Button>("OpenLog").Click += delegate { OpenLog(); };
         timer.Tick += delegate { Update(); };
-        window.Closed += delegate { timer.Stop(); };
-        Update();
-        timer.Start();
+        window.IsVisibleChanged += delegate
+        {
+            if (window.IsVisible)
+            {
+                Update();
+                timer.Start();
+            }
+            else
+            {
+                timer.Stop();
+            }
+        };
     }
 
     private T Find<T>(string name) where T : class
@@ -93,15 +83,21 @@ internal sealed class SyncDashboard
         return (T)window.FindName(name);
     }
 
-    private dynamic GetTask()
+    private dynamic TryGetTask()
     {
-        if (taskFolder == null)
+        try
         {
-            dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
-            scheduler.Connect();
-            taskFolder = scheduler.GetFolder(@"\");
+            if (taskFolder == null)
+            {
+                dynamic scheduler = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+                scheduler.Connect();
+                taskFolder = scheduler.GetFolder(@"\");
+            }
+            return taskFolder.GetTask(taskName);
         }
-        return taskFolder.GetTask(taskName);
+        catch (FileNotFoundException) { return null; }
+        catch (UnauthorizedAccessException) { taskFolder = null; return null; }
+        catch (COMException) { taskFolder = null; return null; }
     }
 
     private void RefreshActivity()
@@ -199,8 +195,9 @@ internal sealed class SyncDashboard
         string notice = actionError;
         try
         {
-            dynamic task = GetTask();
-            state = (TaskState)(int)task.State;
+            dynamic task = TryGetTask();
+            if (task != null)
+                state = (TaskState)(int)task.State;
             if (state == TaskState.Ready && notice == null)
             {
                 int result = task.LastTaskResult;
@@ -220,7 +217,7 @@ internal sealed class SyncDashboard
         {
             case TaskState.Running:
                 label = "실행 중";
-                hint = "이 창을 닫아도 백그라운드에서 계속 동작합니다.";
+                hint = "창을 닫으면 트레이에 남고 동기화는 계속됩니다.";
                 buttonLabel = "동기화 중지";
                 canToggle = true;
                 notice = notice ?? activity.Warning;
@@ -279,8 +276,8 @@ internal sealed class SyncDashboard
         actionError = null;
         try
         {
-            dynamic task = GetTask();
-            var state = (TaskState)(int)task.State;
+            dynamic task = TryGetTask();
+            var state = task == null ? TaskState.Unknown : (TaskState)(int)task.State;
             if (state == TaskState.Ready)
             {
                 task.Run(null);
@@ -290,6 +287,10 @@ internal sealed class SyncDashboard
             {
                 task.Stop(0);
                 pendingTarget = TaskState.Ready;
+            }
+            else if (state == TaskState.Unknown)
+            {
+                actionError = "Windows 예약 작업에 연결하지 못했습니다.";
             }
             pendingDeadline = DateTime.UtcNow.AddSeconds(6);
         }

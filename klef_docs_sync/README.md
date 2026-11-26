@@ -11,7 +11,9 @@ KLEF가 저장한 공문 요약을 TXT로 보관하고 전용 Google 문서에 �
 .\build\klef-docs-sync\KLEFDocsSyncUI.exe
 ```
 
-UI에서 Windows 예약 작업 `KLEFDocsSync`의 실행 여부를 확인하고 시작·중지할 수 있습니다. 최근 Google Docs 반영 시각과 건수, KLEF 요약 파일 갱신 시각, Google Docs와 로그 바로가기를 제공합니다. 창을 닫아도 예약 작업은 계속 실행됩니다.
+UI에서 Windows 예약 작업 `KLEFDocsSync`의 실행 여부를 확인하고 시작·중지할 수 있습니다. 최근 Google Docs 반영 시각과 건수, KLEF 요약 파일 갱신 시각, Google Docs와 로그 바로가기를 제공합니다.
+
+상태 창을 닫으면 Windows 알림 영역에 남습니다. 트레이 아이콘에서 **상태 창 열기**, **옵션…**, **트레이 종료**를 선택할 수 있습니다. 옵션 창은 설정을 추가할 때 사용할 화면입니다. 트레이를 종료해도 예약 작업은 계속 실행됩니다.
 
 ## 동기화 작업
 
